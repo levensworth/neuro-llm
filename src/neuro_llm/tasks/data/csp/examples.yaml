@@ -1,0 +1,79 @@
+# Bundled CSP problems. Add more, or point CspTask at your own YAML.
+#
+# Schema (per item):
+#   id:           unique identifier
+#   description:  optional, shown to the model in the prompt
+#   variables:    {name: [allowed values...]}      domains may be int/str/bool/float
+#   constraints:  list of expression strings, all must evaluate truthy
+#
+# Expressions support: arithmetic (+ - * // %), comparisons (== != < <= > >=
+# in not-in, chains like 0 < a < 10), boolean compounds (and / or / not),
+# ternary (x if cond else y), and literal lists/sets/tuples. No function calls
+# or attribute access — anything else is rejected at load time.
+
+- id: shift_assignment
+  description: Three staff cover three shifts; nobody works two of the same.
+  variables:
+    alice: [morning, evening, night]
+    bob:   [morning, evening, night]
+    carol: [morning, evening, night]
+  constraints:
+    - "alice != bob"
+    - "alice != carol"
+    - "bob != carol"
+    - "alice == 'morning' or bob == 'morning'"
+
+- id: two_task_precedence
+  description: Task B starts at least one tick after task A finishes (duration 2).
+  variables:
+    task_a_start: [0, 1, 2, 3, 4]
+    task_b_start: [0, 1, 2, 3, 4]
+  constraints:
+    - "task_a_start + 2 <= task_b_start"
+    - "task_a_start >= 1"
+
+- id: room_booking
+  description: Two meetings, two rooms, one room can hold the all-hands.
+  variables:
+    standup_room:   [A, B]
+    review_room:    [A, B]
+    allhands_room:  [A, B]
+  constraints:
+    - "standup_room != review_room"
+    - "allhands_room == 'A'"
+    - "review_room != allhands_room"
+
+- id: map_coloring
+  description: Color four adjacent regions so neighbours differ. (Western Australia, NT, SA, Queensland.)
+  variables:
+    wa: [red, green, blue]
+    nt: [red, green, blue]
+    sa: [red, green, blue]
+    qd: [red, green, blue]
+  constraints:
+    - "wa != nt"
+    - "wa != sa"
+    - "nt != sa"
+    - "nt != qd"
+    - "sa != qd"
+
+- id: budget_split
+  description: Two projects share a $10 budget; each gets at least $2 and they differ by at most $4.
+  variables:
+    project_a: [2, 3, 4, 5, 6, 7, 8]
+    project_b: [2, 3, 4, 5, 6, 7, 8]
+  constraints:
+    - "project_a + project_b == 10"
+    - "project_a - project_b <= 4"
+    - "project_b - project_a <= 4"
+
+- id: tiny_3sat
+  description: Boolean SAT — three variables, three clauses (authoring sanity check).
+  variables:
+    x1: [true, false]
+    x2: [true, false]
+    x3: [true, false]
+  constraints:
+    - "x1 or not x2 or x3"
+    - "not x1 or x2"
+    - "x2 or x3"
