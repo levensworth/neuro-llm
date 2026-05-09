@@ -16,6 +16,7 @@ personal computer; the omitted pieces are marginal further reductions.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import torch
 from loguru import logger
@@ -98,6 +99,42 @@ class LoRAInjector:
             for name, parameter in model.named_parameters()
             if parameter.requires_grad
         }
+
+    @classmethod
+    def load_adapter(cls, base_model: nn.Module, adapter_dir: Path | str) -> LoRAInjector:
+        """Inverse of saving a LoRA run: inject and load weights onto an in-memory base.
+
+        The caller is responsible for loading the base model itself (we don't
+        re-download multi-GB weights silently). ``base_model.txt`` next to the
+        adapter records the HuggingFace name used during training.
+
+        Raises:
+            RuntimeError: If the adapter file's keys don't match the freshly
+                injected model — usually means the base architecture or
+                ``LoRAConfig.target_modules`` differs from the trained run.
+        """
+        adapter_dir = Path(adapter_dir)
+        config = LoRAConfig.model_validate_json(
+            (adapter_dir / "lora_config.json").read_text()
+        )
+        injector = cls(config)
+        injector.apply(base_model)
+
+        adapter_state = torch.load(
+            adapter_dir / "lora_adapter.pt", map_location="cpu", weights_only=True
+        )
+        result = base_model.load_state_dict(adapter_state, strict=False)
+        if result.unexpected_keys:
+            raise RuntimeError(
+                f"adapter contains keys absent from the model: {result.unexpected_keys[:5]}"
+            )
+        missing_lora = [key for key in result.missing_keys if ".lora_" in key]
+        if missing_lora:
+            raise RuntimeError(
+                f"adapter is missing LoRA tensors expected by the model: {missing_lora[:5]}"
+            )
+        logger.info("loaded {} adapter tensors from {}", len(adapter_state), adapter_dir)
+        return injector
 
     def _collect_targets(self, model: nn.Module) -> list[tuple[nn.Module, str, nn.Linear]]:
         targets: list[tuple[nn.Module, str, nn.Linear]] = []

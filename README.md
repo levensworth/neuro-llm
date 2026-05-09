@@ -71,6 +71,51 @@ trainer = ESTrainer.from_kwargs(
 LoRA checkpoints save just the adapter tensors (`lora_adapter.pt`) plus the
 base model name and `LoRAConfig` — typically a few MB instead of GB.
 
+## Loading a trained model
+
+The save layout depends on the training mode.
+
+**Full-finetune** — `--save-dir runs/x` writes a standard HuggingFace
+checkpoint at `runs/x/final`. Load it like any other HF model:
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+model = AutoModelForCausalLM.from_pretrained("runs/x/final")
+tokenizer = AutoTokenizer.from_pretrained("runs/x/final")
+```
+
+**LoRA** — `runs/x/final` contains only the adapter pieces
+(`lora_adapter.pt`, `lora_config.json`, `base_model.txt`, `es_config.json`).
+Load the base by name, then replay the injection:
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from pathlib import Path
+from neuro_llm import LoRAInjector
+
+adapter_dir = Path("runs/x/final")
+base_name = (adapter_dir / "base_model.txt").read_text().strip()
+
+tokenizer = AutoTokenizer.from_pretrained(base_name)
+model = AutoModelForCausalLM.from_pretrained(base_name, dtype=torch.bfloat16)
+LoRAInjector.load_adapter(model, adapter_dir)
+model.eval()
+```
+
+`load_adapter` reads `lora_config.json`, re-injects the LoRA modules into the
+matching attention projections, and copies the trained weights into them. It
+raises if the saved adapter doesn't fit the base model — usually a sign that
+you pointed it at the wrong checkpoint or changed `target_modules`.
+
+A runnable end-to-end snippet (greedy decode) lives at
+`examples/load_adapter.py`:
+
+```bash
+uv run python examples/load_adapter.py runs/x/final --prompt "Your move?"
+```
+
 ## Constraint satisfaction (scheduling, assignment, SAT)
 
 ```bash
@@ -158,6 +203,7 @@ src/neuro_llm/
 examples/
   train_tic_tac_toe.py
   train_csp.py
+  load_adapter.py       # Load a saved LoRA run and run greedy decode
 ```
 
 ## Limitations
